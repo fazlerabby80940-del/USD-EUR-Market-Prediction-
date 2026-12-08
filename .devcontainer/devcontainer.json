@@ -1,0 +1,8 @@
+{
+  "name": "USD dashboard",
+  "image": "mcr.microsoft.com/devcontainers/python:3.13",
+  "postCreateCommand": "pip install -q -r requirements.txt",
+  "postAttachCommand": "python live/server.py",
+  "forwardPorts": [8600],
+  "portsAttributes": {"8600": {"label": "Dashboard", "onAutoForward": "openBrowser"}}
+}

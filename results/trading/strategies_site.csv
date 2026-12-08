@@ -1,0 +1,12 @@
+strategy,n_test,win_train,mean_train,win_test,mean_test
+24-hour momentum at 8:00 London,750,0.3705,-0.2427,0.3507,-0.5308
+Bollinger band 2.5: reversal,442,0.5028,0.1388,0.5000,-0.6562
+Bollinger band 2: reversal,683,0.4486,0.1225,0.4202,-1.3986
+London breakout,548,0.3170,0.0345,0.3157,-1.0352
+Moving average cross 20/50,335,0.5783,-0.0814,0.5284,-2.3600
+Moving average cross 50/200,108,0.6093,3.1180,0.5556,1.6545
+RSI(14) below 30 / above 70: reversal,399,0.5158,1.2091,0.4962,-0.7321
+RSI(14) pullback in the 200-hour trend,293,0.9021,1.2924,0.8840,-0.6847
+RSI(2) below 5 / above 95: reversal,688,0.3212,1.1991,0.2922,-1.5426
+Yesterday's high/low breakout,531,0.3236,-0.3112,0.2844,-1.9746
+"Buy USD at 9:00 London, hold 4 h",759,0.5158,1.2874,0.5072,0.1799

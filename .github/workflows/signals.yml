@@ -1,0 +1,24 @@
+name: Daily signals to Telegram
+on:
+  schedule:
+    - cron: "12 0 * * 1-5"     # just after midnight in London, winter
+    - cron: "12 23 * * 0-4"    # the same in summer
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -q -r requirements.txt
+      - run: python telegram/send_signals.py
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
+          TIMER: ${{ github.event.schedule }}

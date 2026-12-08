@@ -55,6 +55,9 @@ def cached(key, ttl, load):
 
 
 # ---------- prices ----------
+STREAM = "wss://streamer.finance.yahoo.com/?version=2"
+
+
 def stream():
     """Live ticks from Yahoo. Where the stream is silent, the one-minute prices are used."""
     import logging
@@ -67,10 +70,19 @@ def stream():
             TICKS[m] = (float(x["price"]), time.time())
     while True:
         try:
-            import yfinance as yf
-            w = yf.WebSocket(verbose=False)
-            w.subscribe(list(names))
-            w.listen(tick)
+            from websockets.sync.client import connect
+            from yfinance.live import BaseWebSocket
+            decode = BaseWebSocket(verbose=False)._decode_message
+            with connect(STREAM) as w:
+                asked = 0
+                while True:
+                    if time.time() - asked > 15:
+                        w.send(json.dumps({"subscribe": list(names)}))
+                        asked = time.time()
+                    try:
+                        tick(decode(json.loads(w.recv(timeout=15)).get("message", "")))
+                    except TimeoutError:
+                        pass
         except Exception:
             pass
         time.sleep(20)

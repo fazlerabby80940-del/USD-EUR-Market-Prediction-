@@ -3,3 +3,4 @@ live/demo_account*
 .venv/
 .env
 .DS_Store
+live/record_local*

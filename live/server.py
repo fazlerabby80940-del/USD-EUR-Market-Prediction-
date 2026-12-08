@@ -1,7 +1,9 @@
 """Dashboard for seven dollar markets. Start it with start_dashboard, or:  python live/server.py
 A small local web server: it loads prices from Yahoo Finance, runs the models and keeps the demo account. No order is ever sent to a real broker."""
+import base64
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -19,6 +21,7 @@ sys.path.insert(0, str(HERE))
 import broker as bk
 import market as mk
 import markets as ms
+import pulse as pu
 from markets import MARKETS
 from model import Anchored, network
 
@@ -26,7 +29,8 @@ STOP = 0.75                                                         # stop dista
 STYLES = {"win": 0.2, "big": 1.125, "run": 0.0}                     # target distance as a share of the average daily range
 FRAMES = {"1m": ("1d", 20), "5m": ("5d", 30), "15m": ("5d", 60), "1h": ("3mo", 120), "1d": ("2y", 600)}
 FILE = Path(os.environ.get("DEMO_FILE", HERE / "demo_account_v2.json"))
-THESIS, USD = Anchored(), Anchored(HERE / "model_usd.npz")
+THESIS, USD, READER = Anchored(), Anchored(HERE / "model_usd.npz"), pu.Reader()
+KEPT = [ROOT / "record/market_now.csv", Path(os.environ.get("RECORD_FILE", HERE / "record_local.csv"))]      # readings kept on GitHub, and those made by this dashboard
 LOCK, CACHE, KEYS, TICKS, REV = threading.RLock(), {}, {}, {}, [0]
 NOW = os.environ.get("THESIS_NOW")                                  # only for testing
 CLOUD = os.environ.get("CODESPACES") == "true"
@@ -220,6 +224,121 @@ def signals():
     return cached(f"signals{max(v['today'] for v in model_output().values())}", 6 * 3600, load)
 
 
+# ---------- market now ----------
+REC = {"rows": None, "lock": threading.Lock(), "ready": set()}
+clock_now = lambda: pd.Timestamp(NOW).tz_convert("UTC") if NOW else pd.Timestamp.now(tz="UTC")
+
+
+def hour_bars(m, ttl=240):
+    """Hourly bars of six months; the last days are loaded again every few minutes."""
+    old = cached("hold" + m, 6 * 3600, lambda: ms.hourly(m))
+    try:
+        new = cached("hnew" + m, ttl, lambda: ms.hourly(m, "5d"))
+    except Exception:
+        new = old.iloc[:0]
+    q = pd.concat([old[old.index < new.index[0]], new]) if len(new) else old
+    return q[q.index <= clock_now()]
+
+
+def finished(q):
+    return q[q.index + pd.Timedelta(hours=1) <= clock_now()]
+
+
+def kept():
+    if REC["rows"] is None:
+        L = [pd.read_csv(f, parse_dates=["time"], keep_default_na=True, dtype={"patterns": str}) for f in KEPT if f.exists()]
+        q = pd.concat(L) if L else pd.DataFrame(columns=pu.COLUMNS)
+        q["time"] = pd.to_datetime(q["time"], utc=True)
+        q = q.assign(empty=q["real24"].isna()).sort_values(["m", "time", "empty"]).drop_duplicates(["m", "time"])        # the copy with a known outcome wins
+        REC["rows"] = {m: q[q.m == m].drop(columns="empty").reset_index(drop=True) for m in MARKETS}
+    return REC["rows"]
+
+
+def record(days=10, only=None):
+    """Write down the reading of every finished hour that is not in the record yet, and what really happened after the older ones. Hours while the dashboard was off are added later from the same candles, marked "later"."""
+    with REC["lock"]:
+        rows, change = kept(), False
+        for m in only or MARKETS:
+            try:
+                d, pip = finished(hour_bars(m, 60)), MARKETS[m]["pip"]
+            except Exception:
+                continue
+            have, idx = set(rows[m].time), np.arange(max(pu.NEED, len(d) - 24 * days), len(d))
+            idx = np.array([i for i in idx if d.index[i] + pd.Timedelta(hours=1) not in have], int)
+            q = rows[m]
+            if len(idx):
+                new = pu.readings(READER, d, m, pip, idx)
+                new["made"] = np.where(clock_now() - new.time <= pd.Timedelta(minutes=15), "live", "later")
+                q = (pd.concat([q, new]) if len(q) else new).sort_values("time").reset_index(drop=True)
+                for k in pu.OUTCOME:
+                    q[k] = q[k].astype(float)
+                change = True
+            before = q[pu.OUTCOME].isna().sum().sum()
+            q = pu.outcomes(q, d, pip)
+            change |= before != q[pu.OUTCOME].isna().sum().sum()
+            rows[m] = q
+            REC["ready"].add(m)
+        if change:
+            f = KEPT[1]
+            t = f.with_suffix(".tmp")
+            pd.concat([q for q in rows.values() if len(q)]).to_csv(t, index=False, float_format="%.5g", date_format="%Y-%m-%dT%H:%MZ")
+            t.replace(f)
+        return rows
+
+
+def recorder():
+    done = None
+    while True:
+        try:
+            h = clock_now() - pd.Timedelta(seconds=75)                                # Yahoo needs a moment to finish the hour
+            if done != h.floor("h") or len(REC["ready"]) < len(MARKETS):
+                record()
+                done = h.floor("h")
+        except Exception:
+            pass
+        time.sleep(20)
+
+
+def score(q):
+    """How often the readings in q were right. Direction: the next 4 hours. Movement: more or less than the average of this record."""
+    a = q[q.up4.notna() & q.real4.notna() & (q.real4 != 0)]
+    b = q[q.range1.notna()]
+    mid = b.groupby("m").range1.transform("median")
+    return dict(n=len(a), right=float(((a.up4 > .5) == (a.real4 > 0)).mean()) if len(a) else None, moves=len(b), busy=float(((b.move1 > mid) == (b.range1 > mid)).mean()) if len(b) else None)
+
+
+def pulse(m):
+    q, pip = hour_bars(m, 60), MARKETS[m]["pip"]
+    d, price = finished(q), prices(m).get(m, (float(q.close.iloc[-1]),))[0]
+    n = pd.concat([d.iloc[-200:], q[q.index > d.index[-1]]])
+    if len(n) > 200 or n.index[-1] > d.index[-1]:                                     # the hour that is still running, with the newest price
+        n.iloc[-1, n.columns.get_loc("close")], n.iloc[-1, n.columns.get_loc("high")], n.iloc[-1, n.columns.get_loc("low")] = price, max(price, n.high.iloc[-1]), min(price, n.low.iloc[-1])
+    A = float((d.high - d.low).iloc[-120:].mean())
+    sup, res = pu.near(pu.levels(d, A), price)
+    P = pu.patterns(d.iloc[-200:], (d.high - d.low).rolling(120).mean().iloc[-200:].clip(lower=pip)).iloc[-24:]
+    seen = [dict(t=stamp(i + pd.Timedelta(hours=1)), k=k) for i, r in P.iloc[::-1].iterrows() for k in pu.PATTERNS if r[k]][:8]
+    trend = {}
+    for k, name in ((1, "1H"), (4, "4H"), (24, "1D")):
+        c = d.close.iloc[::-1].iloc[::k].iloc[:50].to_numpy()
+        trend[name] = dict(ma20=float((price - c[:20].mean()) / pip), ma50=float((price - c.mean()) / pip))
+    dk = (d.index + pd.Timedelta(hours=6)).hour
+    act = ((d.high - d.low) / pip).iloc[-1500:].groupby(dk[-1500:]).mean().reindex(range(24))
+    pic = pu.pictures(pu.rolled(*(d[k].to_numpy() for k in ("open", "high", "low", "close"))), np.array([len(d) - 1]))[0]
+    R = kept()
+    last = {k: plain(v.iloc[[-1]])[0] for k, v in R.items() if len(v)}
+    al = [v for v in R.values() if len(v)]
+    return dict(m=m, at=now_ms(), hour=stamp(d.index[-1] + pd.Timedelta(hours=1)), buyers={str(k): float(pu.pressure(n, k).iloc[-1]) for k in (1, 6, 24)}, support=sup, resistance=res, patterns=seen, trend=trend, activity=[None if np.isnan(x) else float(x) for x in act], avg=A / pip,
+                picture=[base64.b64encode(np.packbits(x.astype(bool))).decode() for x in pic], last=last, working=len(REC["ready"]) < len(MARKETS), score={"ALL": score(pd.concat(al)) if al else None, **({m: score(R[m])} if len(R[m]) else {})})
+
+
+def plain(q):
+    return json.loads(q.assign(time=[stamp(t) for t in q.time]).to_json(orient="records"))
+
+
+def record_rows(m):
+    return plain(kept()[m].iloc[::-1])
+
+
 # ---------- demo account ----------
 def need(a):
     return {x["m"] for x in a["positions"] + a["orders"]}
@@ -348,11 +467,11 @@ def track(m):
 def research():
     R = ROOT / "results"
     rec = lambda f, **k: json.loads(pd.read_csv(R / f, dtype={"period": str}, **k).to_json(orient="records"))
-    return dict(grid=rec("trading/win_rate_grid.csv"), luck=rec("trading/against_random.csv"), strategies=rec("trading/strategies_site.csv"), usd=rec("usd/accuracy.csv"), usd_trades=rec("usd/trades.csv"), horizon=rec("v9/results_by_horizon.csv", usecols=["h", "model", "rmse", "dir", "dir_vs_last", "cover"]))
+    return dict(grid=rec("trading/win_rate_grid.csv"), luck=rec("trading/against_random.csv"), strategies=rec("trading/strategies_site.csv"), patterns=rec("candles/patterns_7_markets.csv"), cnn=[x for x in rec("candles/cnn_direction.csv") if x["period"] == "test" and x["surest"] == 100], cnn_move=[x for x in rec("candles/cnn_movement.csv") if x["period"] == "test" and x["hours"] == 1], usd=rec("usd/accuracy.csv"), usd_trades=rec("usd/trades.csv"), horizon=rec("v9/results_by_horizon.csv", usecols=["h", "model", "rmse", "dir", "dir_vs_last", "cover"]))
 
 
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".svg": "image/svg+xml"}
-GET = {"tick": lambda q: tick(q.get("m")), "state": lambda q: state(), "account": lambda q: account(), "accuracy": lambda q: accuracy(), "signals": lambda q: signals(), "research": lambda q: research(), "track": lambda q: track(q["m"]), "candles": lambda q: chart(q["m"], q["tf"])}
+GET = {"tick": lambda q: tick(q.get("m")), "state": lambda q: state(), "account": lambda q: account(), "accuracy": lambda q: accuracy(), "signals": lambda q: signals(), "research": lambda q: research(), "track": lambda q: track(q["m"]), "candles": lambda q: chart(q["m"], q["tf"]), "pulse": lambda q: pulse(q["m"]), "record": lambda q: record_rows(q["m"])}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -415,10 +534,27 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+def update():
+    """In a codespace: take the newest version from GitHub when the dashboard starts. Without a connection the version that is there is used."""
+    if not CLOUD or os.environ.get("UPDATED"):
+        return
+    git = lambda *a: subprocess.run(["git", "-C", str(ROOT), *a], capture_output=True, text=True, timeout=60).stdout.strip()
+    try:
+        old = git("rev-parse", "HEAD")
+        git("pull", "-q", "--ff-only")
+        if git("rev-parse", "HEAD") != old:
+            print("\n  New version loaded.", flush=True)
+            os.execve(sys.executable, [sys.executable, str(HERE / "server.py")], os.environ | {"UPDATED": "1"})
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def main():
+    update()
     if not NOW:
         threading.Thread(target=stream, daemon=True).start()
     threading.Thread(target=keeper, daemon=True).start()
+    threading.Thread(target=recorder, daemon=True).start()
     first = int(os.environ.get("PORT", 8600))
     for port in range(first, first + 10):
         try:

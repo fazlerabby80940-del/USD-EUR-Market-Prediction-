@@ -98,3 +98,9 @@ def hours(m, period="1y"):
     q = _utc(_history(m, period=period, interval="1h"))
     q.index = q.index.tz_convert("Europe/London")
     return {k: g.to_numpy() for k, g in q.groupby(q.index.tz_localize(None).normalize())}
+
+
+def hourly(m, period="6mo"):
+    """Hourly bars of the trading week (London time), the last one may still be running."""
+    q = _utc(_history(m, period=period, interval="1h")).rename(columns=str.lower)
+    return q[(q.index.tz_convert("Europe/London").day_of_week < 5) & ~q.index.duplicated(keep="last")]

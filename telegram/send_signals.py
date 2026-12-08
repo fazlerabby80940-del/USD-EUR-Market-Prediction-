@@ -69,12 +69,17 @@ if __name__ == "__main__":
                 print(c["id"], c.get("title") or c.get("first_name"))
         sys.exit()
     if not right_time():
-        sys.exit("The other timer sends today.")
+        print("The other timer sends today.")
+        sys.exit()
+    ready = os.environ.get("TELEGRAM_TOKEN") and os.environ.get("TELEGRAM_CHAT")
+    if not ready and os.environ.get("TIMER"):
+        print("Telegram is not set up yet (see README), nothing to send.")
+        sys.exit()
     t = message()
     if not t:
-        sys.exit("No new trading day, nothing to send.")
-    if "--show" in sys.argv:
-        print(t)
+        print("No new trading day, nothing to send.")
+    elif "--show" in sys.argv or not ready:
+        print(t if ready or "--show" in sys.argv else "Telegram is not set up yet (see README). The message would be:\n\n" + t)
     else:
         call("sendMessage", chat_id=os.environ["TELEGRAM_CHAT"], text=t)
         print("Sent.")

@@ -1,0 +1,30 @@
+column,meaning,unit,source,status,note
+Date,Trading day (Monday to Friday),date,-,OPEN,
+Gold Price,LBMA Gold Price PM; 2026: spot price,USD per troy ounce,LBMA / ICE Benchmark Administration; 2026: daily-metal-history,RESTRICTED,Licence from ICE Benchmark Administration needed for redistribution
+Silver Price,LBMA Silver Price; 2026: spot price,USD per troy ounce,LBMA; 2026: daily-metal-history,RESTRICTED,Licence needed for redistribution
+"Oil Price (WTI Crude Oil, USD per barrel)",WTI crude oil spot price,USD per barrel,US Energy Information Administration (EIA),OPEN,Public domain; cite EIA
+USD/EUR_Starting Price,First price of the day,EUR per USD,"Collected by the author (Yahoo Finance, Investing.com); gaps from hourly EUR/USD; checked against Federal Reserve H.10",CHECK TERMS,Read the terms of the providers; the hourly source has no licence stated
+USD/EUR_Upper price level,Highest price of the day,EUR per USD,as above,CHECK TERMS,as above
+USD/EUR_Lower price level,Lowest price of the day,EUR per USD,as above,CHECK TERMS,as above
+USD/EUR_Last price,Last price of the day (first price of the next day),EUR per USD,as above,CHECK TERMS,as above
+US Treasury Yields,US 10-year Treasury yield,percent,Collected by the author; official series: US Treasury / FRED DGS10,OPEN,"Public data; to be sure, replace with the FRED series"
+German Treasury Yields,German 10-year Bund yield,percent,Collected by the author; 72 days from Deutsche Bundesbank,OPEN,Cite the Deutsche Bundesbank
+US Dollar Index (DXY)_Open,"Dollar index, first price",index points,"ICE US Dollar Index, via Yahoo Finance DX-Y.NYB",RESTRICTED,Index owned by ICE; permission needed
+US Dollar Index (DXY)_High,"Dollar index, highest",index points,as above,RESTRICTED,as above
+US Dollar Index (DXY)_Low,"Dollar index, lowest",index points,as above,RESTRICTED,as above
+US Dollar Index (DXY)_Close,"Dollar index, last price",index points,as above,RESTRICTED,as above
+US Dollar Index (DXY)_Average,Change of the close from the previous close,fraction,computed from DXY,RESTRICTED,Derived from DXY
+S&P500_Close,"S&P 500, last price",index points,"S&P Dow Jones Indices, via Yahoo Finance ^GSPC and other sites",RESTRICTED,Permission of S&P Dow Jones Indices needed
+S&P500_Open,"S&P 500, first price",index points,as above,RESTRICTED,as above
+S&P500_High,"S&P 500, highest",index points,as above,RESTRICTED,as above
+S&P500_Low,"S&P 500, lowest",index points,as above,RESTRICTED,as above
+World Street News,"Main US or euro-area release of the day, 0 = none",text,"Economic calendar (Forex Factory), checked against a public copy",CHECK TERMS,Release values are official statistics; the calendar itself belongs to Forex Factory
+World Street News_Actual,Released value,as published,as above,CHECK TERMS,as above
+World Street News_Forecast,Forecast before the release,as published,as above,CHECK TERMS,as above
+Gold_source,Source of each gold price,text,-,OPEN,
+Silver_source,Source of each silver price,text,-,OPEN,
+Oil_source,Source of each oil price,text,-,OPEN,
+Inflation_NoLeak,"US inflation, only the figure published by that day",fraction,US Bureau of Labor Statistics,OPEN,Public domain
+Unemployment_NoLeak,"US unemployment rate, only the figure published by that day",fraction,US Bureau of Labor Statistics,OPEN,Public domain
+Policy_rate,Federal Reserve target rate (middle of the range),percent,Federal Reserve,OPEN,Public domain
+S&P500_Volume,S&P 500 traded volume,shares,as S&P500_Close,RESTRICTED,as S&P500_Close

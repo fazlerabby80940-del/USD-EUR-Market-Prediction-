@@ -1,0 +1,35 @@
+name: Foundation model test
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - src/foundation_test.py
+      - .github/workflows/foundation.yml
+permissions:
+  contents: write
+concurrency: foundation
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q numpy pandas "chronos-forecasting>=3.0"
+          pip install -q "timesfm[torch]" || true
+          pip install -q "git+https://github.com/google-research/timesfm.git" || true
+          pip list 2>/dev/null | grep -i -E "torch|chronos|timesfm|transformers"
+      - run: python src/foundation_test.py
+      - name: Save results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add results/foundation
+          git diff --cached --quiet && exit 0
+          git commit -qm "Foundation model test results"
+          git pull -q --rebase && git push -q

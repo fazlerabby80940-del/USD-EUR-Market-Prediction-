@@ -1,0 +1,9 @@
+period,rule,days,right,lo95,hi95,says_green
+2022 (check),surest 100%,1575,0.5124,0.4883,0.5384,0.7651
+2022 (check),surest 20%,315,0.5079,0.454,0.5619,0.9556
+2022 (check),same colour as today,1575,0.4984,,,0.5213
+2022 (check),always green,1575,0.5213,,,1.0
+2023-2026 (test),surest 100%,1557,0.5106,0.4855,0.535,0.7392
+2023-2026 (test),surest 20%,307,0.5081,0.4495,0.5668,0.9707
+2023-2026 (test),same colour as today,1558,0.4917,,,0.5295
+2023-2026 (test),always green,1558,0.5282,,,1.0

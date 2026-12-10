@@ -4,7 +4,8 @@ Each model sees only the USD/EUR history up to the forecast origin (at most 1024
 next trading day. Two series are forecast:
   mid  = (Upper + Lower) / 2, the thesis target, compared with the hybrid, ARIMA, LSTM and random walks;
   last = the last price, so that direction is measured from the price at which a trade can be entered.
-No model is trained or tuned here. Results go to results/foundation/.
+No model is trained or tuned here. Every origin is forecast in a call of its own, so that no model can read a later
+origin's context (which holds the next day) when it forecasts an earlier one. Results go to results/foundation/.
 usage: python src/foundation_test.py
 """
 import json, time, traceback
@@ -30,10 +31,12 @@ def chronos(name):
     import torch
     from chronos import BaseChronosPipeline
     pipe = BaseChronosPipeline.from_pretrained(name, device_map="cpu", torch_dtype=torch.float32)
+    def one(c):                                         # one series per call: Chronos-2/3 can share information between the
+        q, _ = pipe.predict_quantiles([torch.tensor(c)], prediction_length=1, quantile_levels=[0.1, 0.5, 0.9])
+        q = q[0] if isinstance(q, (list, tuple)) else q   # series of one batch, which would leak the next day across origins
+        return np.asarray(q, dtype=float).reshape(-1, 3)[0]
     def run(ctx):
-        q, _ = pipe.predict_quantiles([torch.tensor(c) for c in ctx], prediction_length=1, quantile_levels=[0.1, 0.5, 0.9])
-        q = q.numpy() if hasattr(q, "numpy") else np.stack([np.asarray(x) for x in q])
-        return q.reshape(len(ctx), -1, 3)[:, 0, :]
+        return np.stack([one(c) for c in ctx])
     return run
 
 

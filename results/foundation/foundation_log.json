@@ -1,22 +1,22 @@
 {
  "chronos-3-small": {
   "ok": true,
-  "seconds": 820.6
+  "seconds": 868.2
  },
  "chronos-2": {
   "ok": true,
-  "seconds": 85.3
+  "seconds": 156.5
  },
  "chronos-bolt-small": {
   "ok": true,
-  "seconds": 18.3
+  "seconds": 43.3
  },
  "timesfm-2.5": {
   "ok": true,
-  "seconds": 362.7
+  "seconds": 402.2
  },
  "timesfm-3.0": {
   "ok": true,
-  "seconds": 109.2
+  "seconds": 163.9
  }
 }
